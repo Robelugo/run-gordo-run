@@ -4,7 +4,11 @@
 // Pure logic over a localStorage-like object, covered by the Node tests.
 
 /** Settings stored once per person. */
-export const PERSONAL_KEYS = ['profile', 'profileAsked', 'history', 'vo2log', 'levels', 'custom', 'heartCustom', 'cat', 'catHolo'];
+export const PERSONAL_KEYS = [
+  'profile', 'profileAsked', 'history', 'vo2log', 'levels', 'custom', 'heartCustom', 'cat', 'catHolo',
+  // When things last changed, so syncing between devices knows which copy is newer.
+  'profileAt', 'prefsAt', 'historyClearedAt',
+];
 export const MAX_PEOPLE = 8;
 export const MAX_NAME = 16;
 

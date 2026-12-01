@@ -260,7 +260,7 @@
       </details>
       <p class="hint error" id="profileError" hidden></p>
       <div class="facts-list" id="profileFacts"></div>
-      <div class="row" id="deletePersonRow" hidden><span>Remove this profile <small>with its workout history</small></span><button type="button" class="pill small abort" id="deletePersonBtn">Delete</button></div>
+      <div class="row" id="deletePersonRow" hidden><span>Remove this profile <small id="deletePersonNote">with its workout history</small></span><button type="button" class="pill small abort" id="deletePersonBtn">Delete</button></div>
       <div class="sheet-foot">
         <span class="hint">Estimates, not medical advice.</span>
         <button class="pill confirm" id="saveProfileBtn">Save</button>
@@ -317,6 +317,28 @@
       <label class="row"><span>Sounds and vibration</span><input type="checkbox" class="switch" id="soundChk"></label>
       <label class="row"><span>Demo mode <small>simulated treadmill, no Bluetooth</small></span><input type="checkbox" class="switch" id="demoChk"></label>
       <label class="row"><span>List every Bluetooth device <small>if the treadmill does not show up</small></span><input type="checkbox" class="switch" id="showAllChk"></label>
+
+      <details>
+        <summary>Sync between devices</summary>
+        <p class="hint" id="syncStatus"></p>
+        <div id="syncOff">
+          <p class="hint">Keeps profiles with the same name identical on every device that uses the same sync code: profile, workout history and program settings. Profiles still called "Runner 1" are not synced; give them a name first. The data is encrypted on this device before it is stored online.</p>
+          <div class="row"><span>First device <small>makes a new sync code</small></span><button type="button" class="pill small" id="createSyncBtn">Create code</button></div>
+          <label class="row stack"><span>Other devices <small>type the code shown on the first one</small></span>
+            <input type="text" id="syncCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
+          </label>
+          <div class="row"><span></span><button type="button" class="pill small" id="joinSyncBtn">Use this code</button></div>
+        </div>
+        <div id="syncOn" hidden>
+          <div class="row stack"><span>Sync code <small>type it on your other devices; anyone who has it can read the synced data</small></span>
+            <code class="sync-code" id="syncCodeShow"></code>
+          </div>
+          <div class="row">
+            <span class="row-buttons"><button type="button" class="pill small" id="copySyncBtn">Copy</button><button type="button" class="pill small" id="syncNowBtn">Sync now</button></span>
+            <button type="button" class="pill small abort" id="leaveSyncBtn">Turn off here</button>
+          </div>
+        </div>
+      </details>
 
       <details>
         <summary>Unlock code</summary>

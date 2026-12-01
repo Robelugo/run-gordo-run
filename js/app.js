@@ -15,7 +15,9 @@ import {
 } from './fitness.js';
 import { renderReport, reportFiles } from './report.js';
 import { HeartRunner, buildHeartProgram, heartPresets, targetLimits } from './hrcontrol.js';
-import { People } from './people.js';
+import { PERSONAL_KEYS, People } from './people.js';
+import { PREF_KEYS, cryptoAvailable, deriveKeys, generateCode, markGone, nameKey, normalizeCode, readLocal, supabaseApi, syncVault, writeLocal } from './sync.js';
+import { SYNC_SERVER } from './sync-config.js';
 
 const $ = (id) => document.getElementById(id);
 const KM_PER_MILE = 1.609344;
@@ -59,10 +61,25 @@ const store = {
     try {
       if (value === null) storage.removeItem(people.keyFor(key));
       else storage.setItem(people.keyFor(key), JSON.stringify(value));
+      // Program settings carry the time they last changed, so syncing knows which device's copy is newer.
+      if (PREF_KEYS.includes(key)) storage.setItem(people.keyFor('prefsAt'), JSON.stringify(Date.now()));
     } catch {
       /* storage unavailable: settings just won't persist */
     }
+    if (PERSONAL_KEYS.includes(key) && key !== 'profileAsked') scheduleSync();
   },
+};
+
+// Sync between devices (js/sync.js). Off until a sync code is created or typed in Settings.
+const sync = {
+  api: SYNC_SERVER.url && SYNC_SERVER.key ? supabaseApi(SYNC_SERVER) : null,
+  code: store.get('syncCode', null),
+  keys: null, // made from the code on first use
+  busy: false,
+  again: false, // something changed while a sync was running
+  timer: null,
+  at: store.get('syncAt', 0), // when the last sync succeeded
+  error: null,
 };
 
 /** The selected person's own settings. A new person starts with the next cat along, to tell them apart. */
@@ -833,6 +850,7 @@ function renderProfile() {
   $('pName').value = newPerson ? '' : people.active.name;
   $('pName').placeholder = newPerson ? people.nextName() : '';
   $('deletePersonRow').hidden = newPerson || !severalPeople();
+  $('deletePersonNote').textContent = sync.code ? 'with its workout history, on every synced device' : 'with its workout history';
   disarmDelete();
   $('uWeight').textContent = imperial() ? 'Weight lb' : 'Weight kg';
   $('uHeight').textContent = imperial() ? 'Height in' : 'Height cm';
@@ -898,8 +916,13 @@ function saveProfile() {
     newPerson = false;
     loadPerson();
     showTag(person.name);
-  } else people.rename(people.activeId, $('pName').value);
+  } else {
+    const oldName = people.active.name;
+    people.rename(people.activeId, $('pName').value);
+    if (sync.code && nameKey(oldName) !== nameKey(people.active.name)) markGone(people, storage, oldName);
+  }
   profile = next;
+  store.set('profileAt', Date.now());
   store.set('profile', profile);
   store.set('profileAsked', true);
   renderProfile();
@@ -985,6 +1008,123 @@ function openPeople() {
   if (!$('people').open) $('people').showModal();
 }
 
+// ---------- sync between devices ----------
+
+function syncReady() {
+  return !!sync.api && cryptoAvailable();
+}
+
+/** One sync round. Returns true when it went through. */
+async function runSync({ mustExist = false } = {}) {
+  if (!sync.code || !syncReady()) return false;
+  if (sync.busy) {
+    sync.again = true;
+    return false;
+  }
+  sync.busy = true;
+  sync.again = false;
+  renderSync();
+  let ok = false;
+  try {
+    sync.keys ??= await deriveKeys(sync.code);
+    const merged = await syncVault({ api: sync.api, keys: sync.keys, local: readLocal(people, storage), mustExist });
+    if (writeLocal(people, storage, merged)) {
+      // Profiles, history or settings arrived from another device: show them.
+      loadPerson();
+      if ($('people').open) renderPeople();
+      log('sync: updated from another device');
+    }
+    sync.at = Date.now();
+    store.set('syncAt', sync.at);
+    sync.error = null;
+    ok = true;
+  } catch (err) {
+    sync.error = err.message;
+    log(`sync failed: ${err.message}`);
+  }
+  sync.busy = false;
+  renderSync();
+  if (sync.again) scheduleSync(2000);
+  return ok;
+}
+
+/** Sync soon, once things have settled; never in the middle of a workout. */
+function scheduleSync(delay = 4000) {
+  if (!sync.code || !syncReady()) return;
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(() => {
+    if (session.active) scheduleSync(30000);
+    else runSync();
+  }, delay);
+}
+
+function renderSync() {
+  const on = !!sync.code && syncReady();
+  $('syncOff').hidden = on || !syncReady();
+  $('syncOn').hidden = !on;
+  $('syncCodeShow').textContent = sync.code ?? '';
+  for (const id of ['createSyncBtn', 'joinSyncBtn', 'syncNowBtn', 'leaveSyncBtn']) $(id).disabled = sync.busy;
+  const status = $('syncStatus');
+  status.classList.toggle('error', !!sync.error && !sync.busy);
+  status.textContent = !sync.api
+    ? 'Sync is not set up in this version of the app.'
+    : !cryptoAvailable()
+      ? 'This browser cannot encrypt data, so sync is not available here.'
+      : sync.busy
+        ? 'Syncing…'
+        : sync.error
+          ? `Could not sync: ${sync.error}`
+          : !on
+            ? 'Off. Profiles stay on this device.'
+            : sync.at
+              ? `On. Last synced ${new Date(sync.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+              : 'On. Not synced yet.';
+}
+
+/** First device: make a code and store what this device has under it. */
+function createSync() {
+  sync.code = generateCode();
+  sync.keys = null;
+  sync.error = null;
+  store.set('syncCode', sync.code);
+  runSync();
+}
+
+/** Other devices: use the code typed in. It only sticks if the server knows it. */
+async function joinSync() {
+  const code = normalizeCode($('syncCodeInput').value);
+  if (!code) {
+    sync.error = 'a sync code has 20 letters and digits.';
+    renderSync();
+    return;
+  }
+  sync.code = code;
+  sync.keys = null;
+  sync.error = null;
+  if (await runSync({ mustExist: true })) {
+    store.set('syncCode', code);
+    $('syncCodeInput').value = '';
+    feedback(880, 20);
+  } else {
+    sync.code = null;
+    sync.keys = null;
+  }
+  renderSync();
+}
+
+/** Stops syncing on this device. Everything already here stays. */
+function leaveSync() {
+  clearTimeout(sync.timer);
+  sync.code = null;
+  sync.keys = null;
+  sync.error = null;
+  sync.at = 0;
+  store.set('syncCode', null);
+  store.set('syncAt', null);
+  store.set('syncGone', null);
+  renderSync();
+}
+
 function disarmDelete() {
   clearTimeout(deleteArmed);
   deleteArmed = null;
@@ -999,7 +1139,12 @@ function deletePerson() {
     return;
   }
   disarmDelete();
+  const name = people.active.name;
   if (!people.remove(people.activeId)) return;
+  if (sync.code) {
+    markGone(people, storage, name);
+    scheduleSync();
+  }
   loadPerson();
   $('profile').close();
   openPeople();
@@ -1055,6 +1200,7 @@ function renderSettings() {
   $('showAllChk').checked = settings.showAll;
   $('trafficChk').checked = settings.traffic;
   $('log').textContent = logLines.join('\n');
+  renderSync();
 
   $('profileStatus').textContent = `${people.active.name} · ` + (isCompleteProfile(profile)
     ? `${profile.age} y · ${profile.weightKg} kg · ${profile.heightCm} cm · VO2 max ${currentVo2().value.toFixed(1)}`
@@ -1316,6 +1462,7 @@ $('startProgramBtn').addEventListener('click', () => {
 });
 $('clearHistoryBtn').addEventListener('click', () => {
   history = [];
+  store.set('historyClearedAt', Date.now()); // so the workouts do not come back from another device
   store.set('history', history);
   renderHistory();
 });
@@ -1426,6 +1573,19 @@ $('peopleBtn').addEventListener('click', openPeople);
 $('addPersonBtn').addEventListener('click', () => openProfile(true));
 $('editPersonBtn').addEventListener('click', () => openProfile());
 $('deletePersonBtn').addEventListener('click', deletePerson);
+$('createSyncBtn').addEventListener('click', createSync);
+$('joinSyncBtn').addEventListener('click', joinSync);
+$('syncNowBtn').addEventListener('click', () => runSync());
+$('leaveSyncBtn').addEventListener('click', leaveSync);
+$('copySyncBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(sync.code);
+    $('copySyncBtn').textContent = 'Copied';
+  } catch {
+    $('copySyncBtn').textContent = 'Copy failed';
+  }
+  setTimeout(() => ($('copySyncBtn').textContent = 'Copy'), 1500);
+});
 
 heart.addEventListener('change', () => {
   renderHeart();
@@ -1485,7 +1645,10 @@ $('copyLogBtn').addEventListener('click', async () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') keepAwake();
+  if (document.visibilityState === 'visible') {
+    keepAwake();
+    if (Date.now() - sync.at > 5 * 60 * 1000) scheduleSync(1500); // pick up what other devices did meanwhile
+  }
   applyCatStyle();
 });
 addEventListener('resize', () => renderValues());
@@ -1513,6 +1676,7 @@ window.ctlx = {
   logLines,
   settings,
   people,
+  sync,
 };
 
 $('catSel').replaceChildren(
@@ -1525,6 +1689,8 @@ renderPresets();
 renderPerson();
 renderValues();
 applyCatStyle();
+
+scheduleSync(2500);
 
 // With several people on this device, ask who is running. Otherwise, on first launch, ask for the profile once.
 if (severalPeople()) setTimeout(openPeople, 700);

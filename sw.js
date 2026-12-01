@@ -1,5 +1,5 @@
 // Offline support: try the network first, fall back to the last copy we saw.
-const CACHE = 'run-gordo-run-v14';
+const CACHE = 'run-gordo-run-v15';
 const SHELL = [
   './',
   'index.html',
@@ -7,6 +7,8 @@ const SHELL = [
   'js/app.js',
   'js/native.js',
   'js/people.js',
+  'js/sync.js',
+  'js/sync-config.js',
   'js/treadmill.js',
   'js/protocol.js',
   'js/bluetooth.js',

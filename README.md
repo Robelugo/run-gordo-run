@@ -43,6 +43,35 @@ than one person the app asks who is running each time it opens, and a workout
 is saved for whoever is selected when it ends. A profile is renamed or deleted
 from its own form (Settings > Profile > Edit).
 
+## Sync between devices
+
+Settings > "Sync between devices" keeps profiles the same on every device that
+uses the same sync code. One device creates the code; the others type it in.
+
+- People are matched by name, whatever the capitals. Profiles still called
+  "Runner 1", "Runner 2"... are never synced, so give a profile a name first.
+- Profile data and program settings: the copy changed last wins. Workout
+  history and the VO2 max log: both sides are combined (newest 60 workouts).
+- Deleting or renaming a profile, and clearing its history, carry over too.
+- It syncs by itself when the app opens, after a workout and after a change,
+  never in the middle of a workout. Without internet nothing is lost; it
+  catches up next time.
+
+Everything is encrypted on the device with a key made from the sync code, so
+the server stores one unreadable block of text per code. Anyone who has the
+code can read the data; nobody else can, including the server.
+
+The server is a Supabase project, set up once:
+
+1. Create a project, open its SQL Editor, paste all of `server/sync.sql` and run it.
+2. Put the project's URL and its publishable (or legacy "anon") key in
+   `js/sync-config.js`. Both are public values. Never put the secret
+   ("service role") key there.
+
+While `js/sync-config.js` is empty the app says sync is not set up and works
+as before. Free Supabase projects pause after about a week without requests;
+the app then keeps working without syncing until the project is resumed.
+
 ## Full-screen space view
 
 The corner button on the cat view opens it full screen with the cat running
@@ -154,6 +183,32 @@ shared through TestFlight. After changing the app, run `git pull`,
 also applies `scripts/ios-setup.mjs`, which adds the Bluetooth and photo
 permissions texts and the icon from `native/icon-1024.png`.
 
+## Wear OS watch as the heart-rate sensor
+
+`wear/` holds Gordo Pulse, a small app for Wear OS watches (written for a
+OnePlus Watch 3). It reads the watch's heart-rate sensor and broadcasts it as a
+standard Bluetooth heart-rate strap, so Run-Gordo-Run links to the watch from
+the Bpm tile exactly as it does to a chest strap; nothing in the main app is
+specific to it. Open the app on the watch and it starts sending; it keeps going
+with the screen off until Stop is tapped.
+
+It uses only the Android platform itself, so building needs no downloads, just
+Android Studio (for its Android SDK and JDK):
+
+```
+npm run wear:build     # writes wear/build/gordo-pulse.apk
+npm run wear:install   # builds, then installs on the watch adb is connected to
+```
+
+To connect adb to the watch: on the watch turn on Developer options (Settings >
+About, tap the build number seven times) and then Wireless debugging, pair once
+with `adb pair <address>:<pairing port>`, and connect with
+`adb connect <address>:<port>`. With the phone connected to adb as well, set
+`ANDROID_SERIAL` to the watch's address so the install goes to the watch.
+
+A wrist sensor reacts more slowly and less exactly than a chest strap, which
+matters most for the heart-rate hold programs.
+
 ## Unlock codes
 
 iFit equipment only accepts control commands after receiving a model-specific
@@ -182,9 +237,11 @@ speed: stop it with its own buttons or the safety key.
 - `js/hrcontrol.js` - heart-rate programs: changes speed or incline to hold a target pulse
 - `js/session.js` - workout totals, chart samples and history
 - `js/people.js` - the people sharing the device, and which settings are kept per person
+- `js/sync.js`, `js/sync-config.js`, `server/sync.sql` - syncing profiles between devices: merging, encryption, the server calls and the server setup
 - `js/heart.js` - direct link to a heart-rate strap (standard Heart Rate service)
 - `js/fitness.js` - heart-rate zones, VO2 max, calories and fat estimates from the profile
 - `js/report.js` - the post-workout report drawn as two shareable 1080x1350 images
 - `js/cat.js` - the 3D cats on the belt (raw WebGL, no libraries)
 - `js/hud.js` - gauges, chart drawing, number tweening, beeps and haptics
 - `js/app.js`, `index.html`, `css/app.css` - the interface
+- `wear/`, `scripts/build-wear.mjs` - the Wear OS heart-rate sender and its build
