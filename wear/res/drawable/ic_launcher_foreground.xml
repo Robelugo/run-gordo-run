@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Run-Gordo-Run mark (same drawing as icon.svg), shrunk into the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.58" android:scaleY="0.58">
+        <path
+            android:pathData="M96,352h320"
+            android:strokeColor="#2a3444"
+            android:strokeLineCap="round"
+            android:strokeWidth="36" />
+        <path
+            android:pathData="M120,352l92,-150 76,84 60,-96 60,162"
+            android:strokeColor="#35d0a5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="36" />
+        <path
+            android:fillColor="#35d0a5"
+            android:pathData="M318,150a30,30 0 1,0 60,0a30,30 0 1,0 -60,0" />
+    </group>
+</vector>

@@ -8,6 +8,8 @@
     "start": "node server.mjs",
     "phone": "node phone.mjs",
     "test": "node --test test/",
+    "wear:build": "node scripts/build-wear.mjs",
+    "wear:install": "node scripts/build-wear.mjs --install",
     "ios:www": "node scripts/build-www.mjs",
     "ios:add": "node scripts/build-www.mjs && cap add ios --packagemanager SPM && node scripts/ios-setup.mjs",
     "ios:sync": "node scripts/build-www.mjs && cap sync ios",
